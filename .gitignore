@@ -1,0 +1,35 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Data & Logs
+*.zip
+*.csv
+!Criminal.csv
+realtime_surveillance.csv
+dataset/
+
+# IDEs
+.vscode/
+.idea/

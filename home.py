@@ -15,6 +15,7 @@ import csv
 import numpy as np
 import ntpath
 import os
+import collections
 
 active_page = 0
 thread_event = None
@@ -30,11 +31,11 @@ slide_control_panel = None
 current_slide = -1
 
 root = tk.Tk()
-root.geometry("1000x900+200+100")
+root.geometry("1000x1000+200+100")
 
 # create Pages
 pages = []
-for i in range(5):
+for i in range(6):
     pages.append(tk.Frame(root, bg="#3E3B3C"))
     pages[i].pack(side="top", fill="both", expand=True)
     pages[i].place(x=0, y=0, relwidth=1, relheight=1)
@@ -43,7 +44,7 @@ for i in range(5):
 def goBack():
     global active_page, thread_event, webcam
 
-    if (active_page==4 and not thread_event.is_set()):
+    if (active_page in (4, 5) and not thread_event.is_set()):
         thread_event.set()
         webcam.release()
 
@@ -57,7 +58,7 @@ def goBack():
 def basicPageSetup(pageNo):
     global left_frame, right_frame, heading
 
-    back_img = tk.PhotoImage(file= r"C:\Users\hp\Documents\GitHub\Face-Recognition-For-Criminal-Detection-GUi\img\back.png")
+    back_img = tk.PhotoImage(file='img/back.png')
     back_button = tk.Button(pages[pageNo], image=back_img, bg="#3E3B3C", bd=0, highlightthickness=0,
            activebackground="#3E3B3C", command=goBack)
     back_button.image = back_img
@@ -150,8 +151,8 @@ def selectMultiImage(opt_menu, menu_var):
         slide_control_panel = tk.Frame(left_frame, bg="#202d42", pady=20)
         slide_control_panel.pack()
 
-        back_img = tk.PhotoImage(file="previous.png")
-        next_img = tk.PhotoImage(file="next.png")
+        back_img = tk.PhotoImage(file="img/previous.png")
+        next_img = tk.PhotoImage(file="img/next.png")
 
         prev_slide = tk.Button(slide_control_panel, image=back_img, bg="#202d42", bd=0, highlightthickness=0,
                             activebackground="#202d42", command=lambda : getNewSlide("prev"))
@@ -212,8 +213,7 @@ def register(entries, required, menu_var):
         shutil.rmtree(path, ignore_errors=True)
     else:
         # Storing data in database
-        insertData(entry_data)
-        rowId=1
+        rowId = insertData(entry_data)
         if(rowId >= 0):
             messagebox.showinfo("Success", "Criminal Registered Successfully.")
             shutil.move(path, os.path.join('face_samples', entry_data["Name"]))
@@ -606,26 +606,113 @@ def selectvideo1():
         # print(vid_read)
        detect(p)
 
+def webcamLoop(model, names):
+    global thread_event, left_frame, webcam, img_label
+    start = time.time()
+    webcam = cv2.VideoCapture(0)
+    old_recognized = []
+    crims_found_labels = []
+    img_label = None
+    field = ['S.No.', 'Name', 'Time']
+    filename = 'realtime_surveillance.csv'
+    num = 0
+    name_buffer = collections.deque(maxlen=10) # Store last 10 detections
+    
+    try:
+        with open(filename, 'w') as csvfile:
+            csvwriter = csv.writer(csvfile)
+            csvwriter.writerow(field)
+            while not thread_event.is_set():
+                (return_val, frame) = webcam.read()
+                if not return_val:
+                    continue
+
+                frame = cv2.flip(frame, 1, 0)
+                gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+                face_coords = detect_faces(gray_frame)
+                (frame, recognized) = recognize_face(model, frame, gray_frame, face_coords, names)
+
+                # Temporal Smoothing Logic
+                if recognized:
+                    current_name = recognized[0][0] # Focus on primary detection
+                    name_buffer.append(current_name)
+                else:
+                    name_buffer.append(None)
+
+                # Find the most frequent name in the buffer (if it appears > 60% of the time)
+                counts = collections.Counter(name_buffer)
+                most_common, count = counts.most_common(1)[0]
+                
+                stable_recognized = []
+                if most_common is not None and count >= 6:
+                    stable_recognized = [(most_common, 0)] # Confidence placeholder
+
+                recog_names = [item[0] for item in stable_recognized]
+                if(recog_names != old_recognized):
+                    for wid in right_frame.winfo_children():
+                        wid.destroy()
+                    del(crims_found_labels[:])
+
+                    for i, crim in enumerate(stable_recognized):
+                        num += 1
+                        x = time.time() - start
+                        crims_found_labels.append(tk.Label(right_frame, text=crim[0], bg="orange",
+                                                        font="Arial 15 bold", pady=20))
+                        crims_found_labels[i].pack(fill="x", padx=20, pady=10)
+                        crims_found_labels[i].bind("<Button-1>", lambda e, name=crim[0]: showCriminalProfile(name))
+                        y = crim[0]
+                        print(x, y)
+                        arr = [num, y, x]
+                        csvwriter.writerow(arr)
+                    old_recognized = recog_names
+
+                img_size = min(left_frame.winfo_width(), left_frame.winfo_height()) - 20
+                showImage(frame, img_size)
+
+    except RuntimeError:
+        print("[INFO]Caught Runtime Error")
+    except tk.TclError:
+        print("[INFO]Caught Tcl Error")
+
+
+def getPage5():
+    global active_page, video_loop, left_frame, right_frame, thread_event, heading
+    active_page = 5
+    pages[5].lift()
+
+    basicPageSetup(5)
+    heading.configure(text="Real-time Surveillance")
+    right_frame.configure(text="Detected Criminals")
+    left_frame.configure(pady=40)
+
+    btn_grid = tk.Frame(right_frame, bg="#3E3B3C")
+    btn_grid.pack()
+
+    (model, names) = train_model()
+    print('Training Successful. Detecting Faces')
+
+    thread_event = threading.Event()
+    thread = threading.Thread(target=webcamLoop, args=(model, names))
+    thread.start()
+
+
 ######################################## Home Page ####################################
 tk.Label(pages[0], text="Face Recognition System for Criminal Detection", fg="black", bg="#3E3B3C",
       font="Arial 25 bold", pady=30).pack()
 
-logo = tk.PhotoImage(file = r"C:\Users\hp\Documents\GitHub\Face-Recognition-For-Criminal-Detection-GUi\img\logo2.png")
+logo = tk.PhotoImage(file='img/logo2.png')
 tk.Label(pages[0], image=logo, bg="#3E3B3C").pack(side='left')
 
 btn_frame = tk.Frame(pages[0], bg="#3E3B3C", pady=30)
-btn_frame.pack()
+btn_frame.pack(fill="x", padx=200)
 
-tk.Button(btn_frame, text="Input Video", command=selectvideo1)
-tk.Button(btn_frame, text="Add Criminal Details", command=getPage1)
-tk.Button(btn_frame, text="Image Surveillance", command=getPage2)
-tk.Button(btn_frame, text="Video Surveillance", command=getPage3)
-
-
-for btn in btn_frame.winfo_children():
-    btn.configure(font="Arial 20", width=17, bg="#000000", fg="white",
-        pady=15, bd=0, highlightthickness=0, activebackground="#3E3B3C", activeforeground="white")
-    btn.pack(pady=30)
+for (text, cmd) in [("Input Video", selectvideo1), ("Add Criminal Details", getPage1),
+                     ("Image Surveillance", getPage2), ("Video Surveillance", getPage3),
+                     ("Real-time Surveillance", getPage5)]:
+    tk.Button(btn_frame, text=text, command=cmd, font="Arial 20", bg="#000000", fg="white",
+        height=2, bd=0, highlightthickness=0, activebackground="#3E3B3C", activeforeground="white"
+    ).pack(fill="x", pady=15, padx=50)
 
 
 pages[0].lift()

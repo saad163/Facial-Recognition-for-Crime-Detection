@@ -4,7 +4,7 @@ import numpy
 import os
 
 size = 2
-haar_cascade = cv2.CascadeClassifier(r'C:\Users\hp\Documents\GitHub\Face-Recognition-For-Criminal-Detection-GUi\face_cascade.xml')
+haar_cascade = cv2.CascadeClassifier('face_cascade.xml')
 
 # Part 1: Create fisherRecognizer
 def train_model():
@@ -30,7 +30,9 @@ def train_model():
                 path = subjectpath + '/' + filename
                 lable = id
                 # Add to training data
-                images.append(cv2.imread(path, 0))
+                gray_img = cv2.imread(path, 0)
+                gray_img = cv2.equalizeHist(gray_img)
+                images.append(gray_img)
                 lables.append(int(lable))
             id += 1
 
@@ -66,16 +68,19 @@ def recognize_face(model, frame, gray_frame, face_coords, names):
         (x, y, w, h) = [v * size for v in face_i]
         face = gray_frame[y:y + h, x:x + w]
         face_resize = cv2.resize(face, (img_width, img_height))
+        # Lighting normalization
+        face_resize = cv2.equalizeHist(face_resize)
 
         # Try to recognize the face
         (prediction, confidence) = model.predict(face_resize)
-
-        # print(prediction, confidence)
-        if (confidence<95 and names[prediction] not in recog_names):
+        # Low distance = High confidence. Threshold 108 is generally good for LBPH with normalization
+        
+        if (confidence < 108 and names[prediction] not in recog_names):
             cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 0, 255), 2)
             recog_names.append(names[prediction])
             recognized.append((names[prediction].capitalize(), confidence))
-        elif (confidence >= 95):
+            print("Match: %s (%.2f)" % (names[prediction], confidence))
+        else:
             cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 0), 2)
 
     return (frame, recognized)

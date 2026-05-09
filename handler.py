@@ -1,4 +1,5 @@
 import csv
+import os
 
 # filename = "Criminal_count.csv"
 # num=0
@@ -9,10 +10,49 @@ def insertData(data):
     field=['Name', "Father's Name", "Gender", "DOB","Crimes"]
     x=[data['Name'], data["Father's Name"], data['Gender'], data['DOB(yyyy-mm-dd)'], data['Crimes Done']]
     filen = "Criminal.csv"
-    with open(filen, 'w') as csvfile:
+    
+    # Check if file exists to determine rowId
+    rowId = 1
+    if os.path.exists(filen):
+        with open(filen, 'r') as csvfile:
+            reader = csv.reader(csvfile)
+            rows = list(reader)
+            rowId = len(rows)  # Header is row 0, first data row is row 1
+    
+    # Append mode to avoid overwriting existing data
+    with open(filen, 'a', newline='') as csvfile:
         csvwriter = csv.writer(csvfile)
-        csvwriter.writerow(field)
+        # Only write header if file doesn't exist
+        if not os.path.exists(filen) or os.path.getsize(filen) == 0:
+            csvwriter.writerow(field)
         csvwriter.writerow(x)
+    
+    return rowId
+
+def retrieveData(name):
+    id = None
+    crim_data = None
+    filen = "Criminal.csv"
+    
+    if not os.path.exists(filen):
+        return (None, None)
+    
+    with open(filen, 'r') as csvfile:
+        reader = csv.DictReader(csvfile)
+        for i, row in enumerate(reader, start=1):
+            if row['Name'].lower() == name.lower():
+                id = i
+                crim_data = {
+                    "Name": row['Name'],
+                    "Father's Name": row["Father's Name"],
+                    "Gender": row['Gender'],
+                    "DOB(yyyy-mm-dd)": row['DOB'],
+                    "Crimes Done": row['Crimes']
+                }
+                break
+    
+    return (id, crim_data)
+
 # def insertData(data):
 #     print(data['Name'])
 #     rowId=0
